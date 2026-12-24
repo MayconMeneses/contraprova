@@ -1,5 +1,4 @@
-import { importPKCS8, SignJWT } from "jose";
-import { createPrivateKey } from "node:crypto";
+import { assinarComoApp } from "./chave.ts";
 
 /** O que o processador precisa do GitHub. Nos testes, uma versão falsa ocupa este lugar. */
 export type Github = {
@@ -28,19 +27,11 @@ export function criarGithub(opcoes: Opcoes): Github {
     return texto ? JSON.parse(texto) : null;
   }
 
-  async function assinarComoApp(): Promise<string> {
-    // O GitHub entrega a chave em PKCS#1; a biblioteca pede PKCS#8.
-    const chave = createPrivateKey(opcoes.chave).export({ type: "pkcs8", format: "pem" }).toString();
-    const agora = Math.floor(Date.now() / 1000);
-    return new SignJWT().setProtectedHeader({ alg: "RS256" }).setIssuer(opcoes.appId)
-      .setIssuedAt(agora - 30).setExpirationTime(agora + 540).sign(await importPKCS8(chave, "RS256"));
-  }
-
   /** Token de curta duração, limitado a um repositório e a uma permissão. */
   async function tokenPara(repositorio: string, permissoes: Record<string, string>): Promise<string> {
     const guardado = tokens.get(repositorio);
     if (guardado && guardado.expira > Date.now() + 60_000) return guardado.valor;
-    const app = await assinarComoApp();
+    const app = await assinarComoApp(opcoes.appId, opcoes.chave);
     const instalacao = await chamar("GET", `/repos/${repositorio}/installation`, app);
     const novo = await chamar("POST", `/app/installations/${instalacao.id}/access_tokens`, app,
       { repositories: [repositorio.split("/")[1]], permissions: permissoes });

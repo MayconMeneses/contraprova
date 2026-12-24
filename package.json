@@ -8,6 +8,8 @@
   "scripts": {
     "api": "node src/api/principal.ts",
     "processador": "node src/processador/principal.ts",
+    "criar-app": "node ferramentas/criar-app.ts",
+    "apontar": "node ferramentas/apontar.ts",
     "migrar": "node src/banco/migrar.ts",
     "check": "tsc",
     "test": "vitest run testes/unidade",
