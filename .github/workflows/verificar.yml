@@ -1,0 +1,86 @@
+name: verificar
+run-name: análise ${{ inputs.analise_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      analise_id: { required: true, type: string }
+      repositorio: { required: true, type: string }
+      base_sha: { required: true, type: string }
+      head_sha: { required: true, type: string }
+
+permissions: {}
+
+jobs:
+  # Roda código do PR: sem segredo, sem identidade e só com leitura.
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    strategy:
+      fail-fast: false
+      matrix:
+        versao: [base, pr]
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: root, MYSQL_DATABASE: contraprova }
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      BASE_SHA: ${{ inputs.base_sha }}
+      HEAD_SHA: ${{ inputs.head_sha }}
+    steps:
+      - name: Conferir entradas
+        run: |
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { path: contraprova, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ inputs.repositorio }}
+          ref: ${{ inputs.base_sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ inputs.repositorio }}
+          ref: ${{ matrix.versao == 'base' && inputs.base_sha || inputs.head_sha }}
+          path: alvo
+          persist-credentials: false
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+        with: { version: 11.24.0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: pnpm --dir contraprova install --frozen-lockfile --prod
+      - name: Rodar o cenário
+        env: { DATABASE_URL: "mysql://root:root@127.0.0.1:3306/contraprova" }
+        run: node contraprova/verificador/rodar.ts base alvo saida
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: resultado-${{ matrix.versao }}
+          path: saida/resultado.json
+          retention-days: 7
+
+  # Único trabalho com identidade. Não baixa nem executa código do PR.
+  enviar:
+    needs: verificar
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with: { path: resultados }
+      - run: node verificador/enviar.ts resultados
+        env:
+          ANALISE_ID: ${{ inputs.analise_id }}
+          CONTRAPROVA_API: ${{ vars.CONTRAPROVA_API }}
+          OIDC_DESTINATARIO: contraprova
