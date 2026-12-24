@@ -8,7 +8,7 @@ export type Github = {
   atualizarComentario(repositorio: string, comentario: number, texto: string): Promise<void>;
 };
 
-type Opcoes = { appId: string; chave: string; verificador: string; arquivo: string; ref: string };
+type Opcoes = { appId: string; chave: string; verificador: string; arquivo: string; ref: string; api: string };
 
 const API = "https://api.github.com";
 
@@ -44,7 +44,7 @@ export function criarGithub(opcoes: Opcoes): Github {
     async disparar(entradas) {
       const token = await tokenPara(opcoes.verificador, { actions: "write" });
       const saida = await chamar("POST", `/repos/${opcoes.verificador}/actions/workflows/${opcoes.arquivo}/dispatches`, token,
-        { ref: opcoes.ref, inputs: entradas, return_run_details: true });
+        { ref: opcoes.ref, inputs: { ...entradas, api: opcoes.api }, return_run_details: true });
       if (!Number.isSafeInteger(saida?.workflow_run_id)) throw new Error("o GitHub não devolveu o número da execução");
       return saida.workflow_run_id;
     },

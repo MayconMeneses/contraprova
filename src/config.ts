@@ -20,6 +20,8 @@ const processador = comum.extend({
   GITHUB_APP_ID: z.string().regex(/^\d+$/),
   GITHUB_APP_CHAVE: z.string().transform(caminho => readFileSync(caminho, "utf8")),
   VERIFICADOR_REPO: repositorio,
+  /** Endereço pelo qual o GitHub Actions devolve o resultado. */
+  API_PUBLICA: z.url({ protocol: /^https$/ }),
   VERIFICADOR_ARQUIVO: z.string().default("verificar.yml"),
   VERIFICADOR_REF: z.string().default("main"),
 });

@@ -11,7 +11,7 @@ const banco = abrirBanco(config.DATABASE_URL);
 const fila = await abrirFila(config.RABBITMQ_URL);
 const github = criarGithub({
   appId: config.GITHUB_APP_ID, chave: config.GITHUB_APP_CHAVE,
-  verificador: config.VERIFICADOR_REPO, arquivo: config.VERIFICADOR_ARQUIVO, ref: config.VERIFICADOR_REF,
+  verificador: config.VERIFICADOR_REPO, arquivo: config.VERIFICADOR_ARQUIVO, ref: config.VERIFICADOR_REF, api: config.API_PUBLICA,
 });
 const avisar = (onde: string) => (erro: unknown) => console.error(onde, (erro as Error).message);
 

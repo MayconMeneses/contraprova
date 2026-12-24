@@ -1,0 +1,80 @@
+name: prova
+on:
+  workflow_dispatch:
+    inputs:
+      analises: { description: Quantas análises esperar, type: number, default: 2 }
+permissions: { contents: read }
+concurrency: prova
+
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_DB: contraprova }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports: ["5672:5672"]
+        options: --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 5s --health-timeout 10s --health-retries 15
+    env:
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/contraprova
+      RABBITMQ_URL: amqp://guest:guest@127.0.0.1:5672
+      REPOS_PERMITIDOS: MayconMeneses/contraprova-alvo
+      VERIFICADOR_REPO: MayconMeneses/contraprova
+      VERIFICADOR_REPO_ID: ${{ github.repository_id }}
+      VERIFICADOR_FLUXO: MayconMeneses/contraprova/.github/workflows/verificar.yml@refs/heads/main
+      OIDC_DESTINATARIO: contraprova
+      GITHUB_APP_CHAVE: /tmp/app.pem
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24 }
+      - run: pnpm install --frozen-lockfile --prod && pnpm migrar
+      - name: Baixar o túnel
+        run: |
+          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64
+          echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  /tmp/cloudflared" | sha256sum -c
+          chmod +x /tmp/cloudflared
+      - name: Ligar tudo
+        env:
+          GITHUB_APP_ID: ${{ secrets.APP_ID }}
+          GITHUB_WEBHOOK_SECRET: ${{ secrets.APP_SEGREDO_AVISO }}
+          CHAVE: ${{ secrets.APP_CHAVE }}
+        run: |
+          (umask 077; printf '%s\n' "$CHAVE" > /tmp/app.pem)
+          unset CHAVE
+          node src/api/principal.ts > /tmp/api.log 2>&1 &
+          /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:3400 > /tmp/tunel.log 2>&1 &
+          for i in $(seq 30); do API_PUBLICA=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tunel.log | head -1) || true; [ -n "$API_PUBLICA" ] && break; sleep 1; done
+          export API_PUBLICA
+          for i in $(seq 40); do curl -fsS "$API_PUBLICA/saude" && break; sleep 3; done
+          curl -fsS "$API_PUBLICA/saude" > /dev/null
+          node src/processador/principal.ts > /tmp/processador.log 2>&1 &
+          sleep 3; grep -q "processador pronto" /tmp/processador.log
+          node ferramentas/apontar.ts "$API_PUBLICA" > /dev/null
+          echo "pronto para receber PRs"
+      - name: Esperar as análises
+        env: { ESPERADAS: "${{ inputs.analises }}" }
+        run: |
+          export PGPASSWORD=ci
+          consulta() { psql -h 127.0.0.1 -U postgres contraprova -Atc "$1"; }
+          for i in $(seq 130); do
+            prontas=$(consulta "SELECT count(*) FROM analises a JOIN comentarios c USING (repositorio, pr) WHERE veredito IS NOT NULL AND comentario_id IS NOT NULL")
+            [ "$prontas" -ge "$ESPERADAS" ] && break
+            sleep 10
+          done
+          consulta "SELECT 'RESULTADO pr=' || pr || ' veredito=' || coalesce(veredito, 'sem resultado') || ' execucao=' || coalesce(execucao_id::text, '-') || ' motivo=' || coalesce(motivo, '') FROM analises ORDER BY ordem"
+          [ "$prontas" -ge "$ESPERADAS" ]
+      - name: Desligar os avisos
+        if: always()
+        env: { GITHUB_APP_ID: "${{ secrets.APP_ID }}" }
+        run: node ferramentas/apontar.ts https://example.com; pkill cloudflared || true; rm -f /tmp/app.pem
+      - name: Registros
+        if: always()
+        run: tail -n 60 /tmp/api.log /tmp/processador.log || true

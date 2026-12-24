@@ -47,6 +47,10 @@ pnpm test
 DATABASE_URL=... RABBITMQ_URL=... pnpm test:integracao
 ```
 
+## Prova de ponta a ponta
+
+O fluxo `prova` sobe API, processador, PostgreSQL e RabbitMQ numa máquina descartável do GitHub, com um túnel temporário, e espera os PRs do repositório de teste. No fim, os avisos do aplicativo voltam para um endereço vazio.
+
 ## Limites conhecidos
 
 - O código do PR roda durante a verificação e, se for malicioso, pode falsificar o próprio resultado. Serve para autores confiáveis; PR vindo de cópia de outra conta é ignorado.
