@@ -1,0 +1,20 @@
+{
+  "titulo": { "pt-BR": "Arquitetura: Contraprova", "en": "Architecture: Contraprova" },
+  "grupos": {
+    "servidor": { "nome": { "pt-BR": "Servidor", "en": "Server" }, "cor": "#6fe3b4" },
+    "regras": { "nome": { "pt-BR": "Regras de negócio", "en": "Business rules" }, "cor": "#a48ee8" },
+    "dados": { "nome": { "pt-BR": "Dados", "en": "Data" }, "cor": "#f2ab4b" },
+    "testes": { "nome": { "pt-BR": "Testes", "en": "Tests" }, "cor": "#e58aa5" },
+    "apoio": { "nome": { "pt-BR": "Ferramentas", "en": "Tools" }, "cor": "#9fb0c4" }
+  },
+  "modulos": [
+    { "nome": "API", "grupo": "servidor", "caminhos": ["src/api", "src"] },
+    { "nome": { "pt-BR": "Processador", "en": "Processor" }, "grupo": "servidor", "caminhos": ["src/processador"] },
+    { "nome": "GitHub", "grupo": "servidor", "caminhos": ["src/github"] },
+    { "nome": { "pt-BR": "Regras", "en": "Rules" }, "grupo": "regras", "caminhos": ["src/dominio"] },
+    { "nome": { "pt-BR": "Verificador", "en": "Verifier" }, "grupo": "regras", "caminhos": ["verificador"] },
+    { "nome": { "pt-BR": "Banco de dados", "en": "Database" }, "grupo": "dados", "caminhos": ["src/banco", "db"] },
+    { "nome": { "pt-BR": "Testes", "en": "Tests" }, "grupo": "testes", "caminhos": ["testes"] },
+    { "nome": { "pt-BR": "Ferramentas", "en": "Tools" }, "grupo": "apoio", "caminhos": ["ferramentas"] }
+  ]
+}
